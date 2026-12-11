@@ -2,7 +2,7 @@
 
 ![Dataset cover](imgs/dataset-cover.png)
 
-[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT) [![Python Version](https://img.shields.io/badge/Python-%3E=3.11-blue.svg)](https://www.python.org/downloads/)
+[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT) [![Python Version](https://img.shields.io/badge/Python-3.13-blue.svg)](https://www.python.org/downloads/)
 
 ## Description
 
@@ -54,9 +54,17 @@ An example of dataset generated with this framework is available on Kaggle:
 
 ## Installation
 
+Requires Python 3.13.
+
 ```bash
-    conda env create --file reqs.yml
-    conda activate CausalSDG
+pip install causalsdg-scm
+```
+
+To work on the code, install from a clone of the repository:
+
+```bash
+pip install -e . pytest
+pytest
 ```
 
 ## Quick start
