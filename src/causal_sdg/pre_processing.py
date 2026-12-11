@@ -22,7 +22,7 @@ class ShrinkFeatureProcessing(ProcessingFunction):
     A processing function that replaces occurrences of a specified "shrink" category in a feature
     with a randomly sampled value from a given set of categories based on a probability distribution.
 
-    This is useful in scenarios where a particular category (e.g., a placeholder like "other" or "unknown")
+    This is useful in scenarios where a particular category (e.g., a placeholder like "others" or "unknown")
     should be collapsed into more informative or likely categories.
 
     Attributes:
