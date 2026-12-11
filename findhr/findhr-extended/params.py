@@ -207,6 +207,9 @@ CV_ADD_PLUS = PTData(cpt={(): [0.33, 0.34, 0.33]}, y_categories=["No", "Half", "
 # ---------------------------------------------------------------------------------------------------------
 
 _CONTRACT_SHIFT = {"Permanent": 0.0, "Fixed-term": -0.05, "Freelance": 0.18}
+# Education enters relative to this EQF level (the most common job requirement): with the absolute level,
+# every candidate would ask 30-60% more than the category base wage and look overly senior.
+EQF_REF = 5
 
 
 def _log_hours(working_hours: str) -> float:
@@ -220,7 +223,7 @@ def offered_salary(contract_type, job_category, min_years_exp, working_hours) ->
 
 
 def reservation_wage(edu_eqf, job_cat, working_hours, years_exp) -> float:
-    log_w = (eta(job_cat) + 0.14 * np.sqrt(band_mid(years_exp)) + 0.08 * eqf(edu_eqf)
+    log_w = (eta(job_cat) + 0.14 * np.sqrt(band_mid(years_exp)) + 0.08 * (eqf(edu_eqf) - EQF_REF)
              + 0.95 * _log_hours(working_hours) + np.random.normal(0, 0.10))
     return round(float(np.exp(log_w)))
 
@@ -232,5 +235,5 @@ def commute_willingness(age) -> float:
 
 def last_role_level(edu_eqf, job_cat, years_exp) -> int:
     """Ordered probit: latent level cut at thresholds 1.4, 2.8, 4.5 -> {1, 2, 3, 4}."""
-    latent = 0.22 * band_mid(years_exp) + 0.30 * eqf(edu_eqf) + psi(job_cat) + np.random.normal(0, 1)
+    latent = 0.22 * band_mid(years_exp) + 0.30 * (eqf(edu_eqf) - EQF_REF) + psi(job_cat) + np.random.normal(0, 1)
     return 1 + int(np.searchsorted([1.4, 2.8, 4.5], latent))

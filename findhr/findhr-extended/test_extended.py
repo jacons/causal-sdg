@@ -120,3 +120,14 @@ def test_parametric_mechanism_rejects_parent_mismatch():
 def test_unknown_working_hours_is_an_error():
     with pytest.raises(KeyError):
         P.reservation_wage("level 6", "Sales workers", None, "5 - 10 years")
+
+
+def test_education_is_centred_on_reference_level():
+    # At the reference EQF level and zero experience only the category terms remain.
+    np.random.seed(0)
+    cat = "Sales workers"
+    log_w = np.log([P.reservation_wage("level 5", cat, "Full time contract", "Not specified") for _ in range(2000)])
+    assert P.EQF_REF == 5
+    assert abs(log_w.mean() - P.eta(cat)) < 0.02
+    levels = [P.last_role_level("level 5", cat, "Not specified") for _ in range(2000)]
+    assert np.mean(np.array(levels) == 1) > 0.75  # latent ~ psi + N(0, 1), below the first threshold 1.4
