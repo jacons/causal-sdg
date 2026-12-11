@@ -17,3 +17,6 @@ env/
 build/
 dist/
 *.egg-info/
+
+# findhr-extended generated datasets
+findhr/findhr-extended/dts/
