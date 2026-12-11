@@ -35,7 +35,7 @@ def two_sample_test(original_dataset: DataFrame, synthetic_dataset: DataFrame,
         "n_estimators": [10, 30, 100],
         "max_depth": [-1, 5, 10],
         "objective": ["binary"],
-        "n_jobs": [-1],
+        "n_jobs": [1],  # GridSearchCV is already parallel
         "force_col_wise": [True],
     }
 

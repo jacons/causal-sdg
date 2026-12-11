@@ -11,6 +11,7 @@ Documentation Notice:
 
 import ast
 import inspect
+import numbers
 from abc import abstractmethod
 from typing import Callable, List, Union, Tuple, Any, Literal
 
@@ -54,11 +55,11 @@ class CustomMechanism:
         ValueError: If `num_func` returns a negative integer.
         """
         # Set the number-of-elements strategy (either a fixed number or a function)
-        if isinstance(num_func, int):
+        if isinstance(num_func, numbers.Integral):
             if num_func <= 0:
                 raise ValueError("num_func must be a positive integer")
             else:
-                num_skill_distribution = num_func
+                num_skill_distribution = int(num_func)
         elif callable(num_func):
             num_skill_distribution = num_func
         else:

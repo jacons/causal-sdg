@@ -70,7 +70,8 @@ class CausalGenerator:
             A collection of transformation functions to apply to each generated sample
             after data generation. Defaults to an empty set of functions.
         """
-        self.causal_model = StructuralCausalModel(direct_graph)
+        # dowhy stores the mechanisms on the graph nodes: copy it so generators don't share them
+        self.causal_model = StructuralCausalModel(direct_graph.copy())
         self.direct_graph = direct_graph
 
         self.pre_processing = FunctionApplying() if pre_processing is None else pre_processing
@@ -107,9 +108,6 @@ class CausalGenerator:
         if exclude is None:
             exclude = []
 
-        if not processing.functions:
-            return dataset.copy()
-
         active_functions = {
             name: function for name, function in processing.functions.items()
             if name not in exclude and function.feature_name not in exclude
@@ -117,17 +115,16 @@ class CausalGenerator:
         if not active_functions:
             return dataset.copy()
 
-        processed = dataset.apply(axis=1, func=processing, exclude_fun=exclude)
-        generated_data = pd.concat([dataset, processed], axis=1)
-
-        for name, function in active_functions.items():
-            if function.replace:
-                generated_data.drop(columns=function.apply_on, inplace=True)
-                generated_data.rename(
-                    columns={function.feature_name: function.apply_on[0]},
-                    inplace=True
-                )
-        return generated_data
+        # column by column: dataset.apply(axis=1) builds a Series per row and is ~20x slower
+        processed = pd.DataFrame({
+            f.feature_name: [f.transform(*args) for args in zip(*(dataset[c] for c in f.apply_on))]
+            for f in active_functions.values()
+        }, index=dataset.index)
+        renames = {f.feature_name: f.apply_on[0] for f in active_functions.values() if f.replace}
+        # drop the sources before concatenating: feature_name may equal the column it replaces
+        processed = processed.rename(columns=renames)
+        processed = processed.loc[:, ~processed.columns.duplicated(keep="last")]
+        return pd.concat([dataset.drop(columns=list(renames.values())), processed], axis=1)
     
     def auto_fit(self, dataset: DataFrame) -> Tuple:
         """
@@ -151,7 +148,8 @@ class CausalGenerator:
         summary_auto_assignment = assign_causal_mechanisms(
             causal_model=self.causal_model,
             based_on=dataset[list(self.direct_graph.nodes)],
-            quality=AssignmentQuality.BETTER
+            quality=AssignmentQuality.BETTER,
+            override_models=True
         )
 
         # "fit" means "assign" a causal mechanism to the causal relationship
@@ -210,8 +208,8 @@ class CausalGenerator:
                elements: int = None,
                apply_post_processing: bool = True,
                exclude_post_processing: List[str] = None,
-               fill_missing: Literal["zero", "uniform"] = "zero",
-               verbose: bool = False) -> DataFrame:
+               fill_missing: Literal["zero", "uniform"] = None,
+               verbose: bool = None) -> DataFrame:
         """
         Generates synthetic data from the model, optionally under intervention, and applies post-processing.
 
@@ -234,14 +232,15 @@ class CausalGenerator:
         exclude_post_processing: List[str], optional
             A list of column names to exclude from the post-processing. Defaults to None.
 
-        fill_missing: {"zero", "uniform"}, default="zero"
+        fill_missing: {"zero", "uniform"}, optional
             Strategy used by `MechanismFromDict` when a parent configuration is missing:
             - "zero": Assign zero probability to all outcomes.
             - "uniform": Assign equal probability to all outcomes.
+            Overrides the mechanisms' own setting for this call only. Defaults to None (no override).
 
-        verbose : bool, default=False
+        verbose : bool, optional
             Enables logging of information for missing or unexpected configurations
-            during sampling in `MechanismFromDict`.
+            during sampling in `MechanismFromDict`. Same override rule as `fill_missing`.
         Returns:
         --------
         DataFrame
@@ -269,23 +268,28 @@ class CausalGenerator:
         if exclude_post_processing is None:
             exclude_post_processing = []
 
-        if fill_missing not in ("zero", "uniform"):
+        if fill_missing not in (None, "zero", "uniform"):
             raise ValueError("fill_missing must be either 'zero' or 'uniform'.")
 
-        for i, causal_mechanism in self.causal_model.graph.nodes(data=True):
+        overrides = {k: v for k, v in (("fill_missing", fill_missing), ("verbose", verbose)) if v is not None}
+        mechanisms = [m for _, m in self.causal_model.graph.nodes(data="causal_mechanism")
+                      if isinstance(m, ConditionalMechanismFromDict)]
+        previous = [{k: getattr(m, k) for k in overrides} for m in mechanisms]
+        for mechanism in mechanisms:
+            vars(mechanism).update(overrides)
 
-            mechanism = causal_mechanism["causal_mechanism"]
-            if isinstance(mechanism, ConditionalMechanismFromDict):
-                mechanism.fill_missing = fill_missing
-                mechanism.verbose = verbose
+        try:
+            if interventions is None:
+                generated_data = gcm.draw_samples(self.causal_model, num_samples=elements)
+            else:
+                generated_data = gcm.interventional_samples(self.causal_model,
+                                                            num_samples_to_draw=elements,
+                                                            observed_data=observed_data,
+                                                            interventions=interventions)
+        finally:
+            for mechanism, values in zip(mechanisms, previous):
+                vars(mechanism).update(values)
 
-        if interventions is None:
-            generated_data = gcm.draw_samples(self.causal_model, num_samples=elements)
-        else:
-            generated_data = gcm.interventional_samples(self.causal_model,
-                                                        num_samples_to_draw=elements,
-                                                        observed_data=observed_data,
-                                                        interventions=interventions)
         if apply_post_processing:
             synthetic_data = self.apply_processing(dataset=generated_data,
                                                    processing=self.post_processing,
@@ -363,14 +367,12 @@ class CausalGenerator:
         add_file_info: bool
             Whether to add additional information on the generated dataset. Defaults to True.
         """
-        if isinstance(folder, str):
-            folder = Path(folder)
-
+        folder = Path(folder)
         folder.mkdir(parents=True, exist_ok=True)
 
         # Save the DataFrame as JSON
-        path = folder / name
-        sdt.to_json(path.with_suffix(".json"), orient="records", indent=2)
+        stem = name.removesuffix(".json")
+        sdt.to_json(folder / f"{stem}.json", orient="records", indent=2)
 
         if add_file_info:
             # Save unique values and their counts
@@ -382,7 +384,7 @@ class CausalGenerator:
                     print(f"Warning: Column '{col}' contains non-hashable types and will be skipped for "
                           f"unique value counting.")
 
-            with open(folder / f"{name.replace('.json', '')}_unique_values.json", "w") as f:
+            with open(folder / f"{stem}_unique_values.json", "w") as f:
                 json.dump(unique_values, f, indent=2)
 
             # Save the causal graph
@@ -390,7 +392,7 @@ class CausalGenerator:
             for a, b in self.direct_graph.edges():
                 text_graph += f"{a} -> {b}\n"
 
-            with open(folder / f"{name.replace('.json', '')}_graph.txt", "w") as f:
+            with open(folder / f"{stem}_graph.txt", "w") as f:
                 f.write(text_graph)
 
         return

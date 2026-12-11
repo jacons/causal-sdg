@@ -7,6 +7,11 @@ from numpy import ndarray, zeros
 from pandas import DataFrame
 
 
+def _sums_to_one(dist: ndarray) -> bool:
+    # np.random.choice rejects anything further from 1 than this
+    return bool(np.isclose(np.sum(dist), 1.0, rtol=0, atol=np.sqrt(np.finfo(float).eps)))
+
+
 class PTData:
     """
     A class representing a Probability Table (PT) for categorical variables.
@@ -34,10 +39,8 @@ class PTData:
 
     def __init__(self, cpt: Dict[Tuple, Union[ndarray, List[float]]], y_categories: List[Union[str, int, float]]):
 
-        self.cpt = cpt
-        for k, v in cpt.items():
-            if isinstance(v, list):
-                self.cpt[k] = np.array(v)
+        self.cpt = {k: np.asarray(v, dtype=float) if isinstance(v, (list, ndarray)) else v
+                    for k, v in cpt.items()}
 
         self.y_categories = y_categories
         self._dim_input = None
@@ -96,7 +99,7 @@ class PTData:
         if len(self.cpt[tuple()]) != len(self.y_categories):
             print("CPT value length must match the number of categories.")
             return False
-        if not np.isclose(np.sum(self.cpt[tuple()]), 1.0):
+        if not _sums_to_one(self.cpt[tuple()]):
             print("CPT value must sum to 1.0.")
             return False
 
@@ -261,7 +264,7 @@ class CPTData(PTData):
                 tmp[k[idx_feature]] += v
 
         # normalize to 1 -> build a probability distribution
-        tmp = {(k,): v / v.sum() for k, v in tmp.items()}
+        tmp = {(k,): v / s if (s := v.sum()) else v for k, v in tmp.items()}
         return CPTData(cpt=tmp, y_categories=self.y_categories.copy())
 
     def copy(self) -> 'CPTData':
@@ -387,7 +390,7 @@ class CPTData(PTData):
                 print(f"All arrays must have the same length. Key :{k}")
                 return False
 
-            if not (np.isclose(np.sum(v), 1.0) or np.isclose(np.sum(v), 0)):
+            if not (_sums_to_one(v) or np.isclose(np.sum(v), 0)):
                 print(f"Invalid distribution format or probabilities do not sum to 1. Key : {k}")
                 return False
             zero_dist += 1 if np.isclose(np.sum(v), 0) else 0

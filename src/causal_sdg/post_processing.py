@@ -267,8 +267,8 @@ class RandomProficiency(ProcessingFunction):
     ...     replace=False,
     ... )
     >>> result = processing.transform(["Python", "SQL"])
-    >>> set(result)
-    {'Python', 'SQL'}
+    >>> sorted(result)
+    ['Python', 'SQL']
     >>> all(score in {0.25, 0.50, 0.75, 1} for score in result.values())
     True
     """
