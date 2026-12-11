@@ -68,7 +68,9 @@ class ParametricMechanism(ConditionalStochasticModel):
         self.parents = sorted(inspect.signature(func).parameters)  # dowhy column order
 
     def fit(self, X: ndarray, Y: ndarray) -> None:
-        pass
+        # zip() would silently drop extra parents (e.g. a new bias edge the equation ignores)
+        if X.shape[1] != len(self.parents):
+            raise ValueError(f"{self.func.__name__} expects parents {self.parents}, got {X.shape[1]} columns")
 
     def draw_samples(self, parent_samples: ndarray) -> ndarray:
         return np.asarray([self.func(**dict(zip(self.parents, row))) for row in parent_samples])

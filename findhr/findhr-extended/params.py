@@ -210,7 +210,7 @@ _CONTRACT_SHIFT = {"Permanent": 0.0, "Fixed-term": -0.05, "Freelance": 0.18}
 
 
 def _log_hours(working_hours: str) -> float:
-    return np.log((40 if working_hours == "Full time contract" else 20) / 40)
+    return np.log({"Full time contract": 40, "Part time contract": 20}[working_hours] / 40)
 
 
 def offered_salary(contract_type, job_category, min_years_exp, working_hours) -> float:

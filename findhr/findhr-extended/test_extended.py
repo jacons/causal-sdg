@@ -33,6 +33,11 @@ def test_cpts_are_valid():
     for cpt in (P.JOB_WORKING_HOURS, P.WORK_MODALITY, P.JOB_DRIVING_LICENCE, P.ROLE_SENIORITY,
                 P.CONTRACT_TYPE, P.CV_DRIVING_LICENCE):
         assert cpt.check_distribution_validity() and len(cpt) == 19
+
+
+# ponytail: findhr/sources/ is not tracked in git, so CI skips this one
+@pytest.mark.skipif(not P.CITIES_FILE.exists(), reason="findhr/sources/cities.csv not available")
+def test_location_pt_is_valid():
     pt = P.location_pt(0.85)
     assert len(pt.y_categories) == 1203 and abs(sum(pt.get_distribution(())) - 1) < 1e-9
 
@@ -102,3 +107,16 @@ def test_seniority_excludes_junior_band():
     assert "1 - 2 years" not in set(senior)
     junior = m.draw_samples(np.array([["['a']", "1"]] * 30, dtype=object))
     assert "1 - 2 years" in set(junior)
+
+
+def test_parametric_mechanism_rejects_parent_mismatch():
+    def f(age):
+        return age
+
+    with pytest.raises(ValueError, match="expects parents"):
+        ParametricMechanism(f).fit(np.empty((0, 2), dtype=object), np.empty((0, 1)))  # e.g. age + gender
+
+
+def test_unknown_working_hours_is_an_error():
+    with pytest.raises(KeyError):
+        P.reservation_wage("level 6", "Sales workers", None, "5 - 10 years")
